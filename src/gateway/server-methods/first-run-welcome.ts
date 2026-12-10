@@ -18,6 +18,7 @@ import {
 } from "../../shared/first-run-welcome.js";
 import { isReservedSystemAgentId } from "../../system-agent/agent-id.js";
 import { waitForAgentJob } from "../agent-turn/agent-job.js";
+import { firstRunWelcomeSessionKey } from "../first-run-welcome-session.js";
 import { resolveGatewayOperatorRoleActor } from "../operator-role-policy.js";
 import { createGatewaySession } from "../session-create-service.js";
 import { resolveOperatorSessionCreation } from "../session-creation-provenance.js";
@@ -89,7 +90,7 @@ export const openFirstRunWelcome = defineValidatedGatewayHandler(
       cfg: context.getRuntimeConfig(),
       getCurrentConfig: context.getRuntimeConfig,
       agentId,
-      key: `agent:${agentId}:dashboard:welcome`,
+      key: firstRunWelcomeSessionKey(agentId),
       displayName: copy.title,
       commandSource: "webchat",
       creation: resolveOperatorSessionCreation(client),
