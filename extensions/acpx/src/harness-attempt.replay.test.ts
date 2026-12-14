@@ -146,6 +146,11 @@ async function resumeAfterInterruptedRequest(
     request ||= `${appended.messageId}:acp:interrupted`;
   }
   const current = ids.get("current") ?? "";
+  const ensureSession = vi.fn(async () => ({
+    sessionKey: "native-1",
+    runtimeSessionName: "native-1",
+    backend: "acpx",
+  }));
   const runtime = {
     advertisesHttpMcp: vi.fn(async () => false),
     getCapabilities: vi.fn(async () => ({ controls: [], steer: true })),
@@ -156,11 +161,7 @@ async function resumeAfterInterruptedRequest(
     setModel: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
     shutdown: vi.fn(async () => {}),
-    ensureSession: vi.fn(async () => ({
-      sessionKey: "native-1",
-      runtimeSessionName: "native-1",
-      backend: "acpx",
-    })),
+    ensureSession,
   } as unknown as CompleteAcpRuntime;
   let persisted = false;
   const attempt = {
@@ -207,7 +208,7 @@ async function resumeAfterInterruptedRequest(
   );
   const text: string = streamMock.consume.mock.calls.at(-1)?.[0]?.turn?.text ?? "";
   return Object.assign((marker: string) => text.split(marker).length - 1, {
-    ensureSession: runtime.ensureSession,
+    ensureSession,
     result,
   });
 }

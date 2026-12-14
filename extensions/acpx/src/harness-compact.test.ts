@@ -319,7 +319,7 @@ describe("pending agent session attach", () => {
     ["rolled back", false],
   ])("is discarded only when a context reset is %s", async (_label, committed) => {
     const discardAttachedSession = vi.fn();
-    const harness = createAcpAgentHarness({
+    const piHarness = createAcpAgentHarness({
       agent: "pi",
       label: "Pi",
       isEnabled: () => true,
@@ -328,12 +328,12 @@ describe("pending agent session attach", () => {
       getRuntime: async () => ({ ...makeRuntime(), findSession: async () => undefined }),
       discardAttachedSession,
     });
-    await harness.withSessionContextReset?.(
+    await piHarness.withSessionContextReset?.(
       { agentId: "main", sessionId, sessionKey: "agent:main:main", assertCurrent: () => {} },
       async (mutation) => (committed ? mutation.commit() : mutation.rollback()),
     );
     expect(discardAttachedSession).toHaveBeenCalledTimes(committed ? 1 : 0);
-    await harness.reset?.({ agentId: "main", sessionId, sessionKey: "agent:main:main" });
+    await piHarness.reset?.({ agentId: "main", sessionId, sessionKey: "agent:main:main" });
     expect(discardAttachedSession).toHaveBeenLastCalledWith({ agentId: "main", sessionId });
   });
 });
