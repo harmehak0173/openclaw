@@ -1,3 +1,4 @@
+import { resolveSessionModelRef } from "openclaw/plugin-sdk/model-session-runtime";
 import type {
   OpenClawPluginCommandDefinition,
   PluginCommandContext,
@@ -60,9 +61,8 @@ export function createAcpxNativeSessionCommand(params: {
       storePath: ctx.sessionTarget?.storePath,
       hydrateSkillPromptRefs: false,
     });
-    const harnessId = [entry?.agentHarnessId, entry?.providerOverride, entry?.modelProvider].find(
-      (id): id is string => typeof id === "string" && params.agents.has(id),
-    );
+    const harnessId =
+      entry?.agentHarnessId || resolveSessionModelRef(ctx.config, entry, agentId)?.provider;
     const agent = harnessId ? params.agents.get(harnessId) : undefined;
     if (!harnessId || !agent) {
       return {

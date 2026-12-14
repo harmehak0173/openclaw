@@ -17,12 +17,12 @@ afterEach(async () => {
   await state.cleanup();
 });
 
-async function setup(harnessId = "acp-antigravity") {
+async function setup(harnessId: string | undefined = "acp-antigravity", config = {}) {
   await upsertSessionEntry({
     agentId,
     sessionKey,
     storePath: resolveStorePath(undefined, { agentId }),
-    entry: { sessionId, updatedAt: 1, agentHarnessId: harnessId },
+    entry: { sessionId, updatedAt: 1, ...(harnessId ? { agentHarnessId: harnessId } : {}) },
   });
   const controls = {
     list: vi.fn(async () => ({
@@ -53,7 +53,7 @@ async function setup(harnessId = "acp-antigravity") {
         sessionId,
         args,
         commandBody: `/acpx ${args}`,
-        config: {},
+        config,
         ...overrides,
       } as PluginCommandContext)
     ).text;
@@ -70,6 +70,14 @@ describe("/acpx agent sessions", () => {
     expect(text).toContain("- s-1 - Fix the parser (/ws, 2026-12-14)\n  Resume: /acpx resume s-1");
     expect(text).not.toContain("s-2");
     expect(text).toContain("Restricted turns run Google Antigravity in a private session store");
+  });
+
+  it("uses the chat's configured ACP model before its first turn", async () => {
+    const { controls, run } = await setup(undefined, {
+      agents: { defaults: { model: { primary: "acp-antigravity/test-model" } } },
+    });
+    expect(await run("threads")).toContain("Google Antigravity sessions:");
+    expect(controls.list).toHaveBeenCalledOnce();
   });
 
   it("attaches the chat to a session for its next turn only", async () => {
