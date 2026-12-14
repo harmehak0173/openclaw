@@ -192,7 +192,7 @@ async function resumeAfterInterruptedRequest(
     workspaceDir: state.workspaceDir,
     ...(attach?.contained ? { pluginHarnessToolPolicyRestricted: true } : {}),
   } as unknown as AgentHarnessAttemptParamsV2;
-  await runInHarnessToolAuthorityForTest(attempt, "acpx", async (prepared) =>
+  const result = await runInHarnessToolAuthorityForTest(attempt, "acpx", async (prepared) =>
     runAcpHarnessAttempt({
       input: prepared as AgentHarnessAttemptParamsV2,
       runtime,
@@ -208,6 +208,7 @@ async function resumeAfterInterruptedRequest(
   const text: string = streamMock.consume.mock.calls.at(-1)?.[0]?.turn?.text ?? "";
   return Object.assign((marker: string) => text.split(marker).length - 1, {
     ensureSession: runtime.ensureSession,
+    result,
   });
 }
 
@@ -296,10 +297,14 @@ it("refuses to continue an attached session in a contained turn", async () => {
     cwd: state.workspaceDir,
     geminiDir: "/private",
   });
-  await expect(
-    resumeAfterInterruptedRequest([input("current", "CURRENT question", "run-current")], {
-      resumeSessionId: "native-attached",
-      contained: true,
-    }),
-  ).rejects.toThrow("cannot continue attached session native-attached");
+  const run = await resumeAfterInterruptedRequest(
+    [input("current", "CURRENT question", "run-current")],
+    { resumeSessionId: "native-attached", contained: true },
+  );
+  expect(run.result.terminal).toMatchObject({
+    kind: "failed",
+    error: { message: expect.stringContaining("cannot continue attached session native-attached") },
+  });
+  expect(run.ensureSession).not.toHaveBeenCalled();
+  expect(streamMock.consume).not.toHaveBeenCalled();
 });
