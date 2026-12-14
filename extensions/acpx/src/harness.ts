@@ -201,6 +201,7 @@ export function createAcpAgentHarness(params: {
   api: OpenClawPluginApi;
   getRuntime: (context: OpenClawPluginServiceContext) => Promise<CompleteAcpRuntime>;
   takeAttachedSession?: (chat: { agentId: string; sessionId: string }) => string | undefined;
+  discardAttachedSession?: (chat: { agentId: string; sessionId: string }) => void;
 }): AgentHarnessV2 {
   const id = `acp-${params.agent}`;
   const generation = new AbortController();
@@ -315,6 +316,7 @@ export function createAcpAgentHarness(params: {
           input.sessionId,
           input.previousSessionId ?? input.sessionId,
         ])) {
+          params.discardAttachedSession?.({ agentId: input.agentId, sessionId });
           await retire(
             { agentId: input.agentId, sessionId, sessionKey: input.sessionKey },
             input.assertCurrent,
@@ -547,6 +549,9 @@ export function createAcpAgentHarness(params: {
       });
     },
     async reset(input) {
+      if (input.agentId && input.sessionId) {
+        params.discardAttachedSession?.({ agentId: input.agentId, sessionId: input.sessionId });
+      }
       if (input.agentId && input.sessionId && input.sessionKey) {
         await retire(
           { agentId: input.agentId, sessionId: input.sessionId, sessionKey: input.sessionKey },

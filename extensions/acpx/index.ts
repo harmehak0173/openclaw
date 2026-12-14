@@ -266,11 +266,20 @@ const plugin = {
           getRuntime: service.getRuntime,
           shutdown: () => stopPromise ?? (ctx ? service.stop?.(ctx) : undefined),
           takeAttachedSession: (chat) => sessionCommand.takeAttachedSession(runtimeId, chat),
+          discardAttachedSession: sessionCommand.discardAttachedSession,
         }),
       );
       return { id: agentId, name: agent.name, runtimeId };
     });
     api.registerCommand(sessionCommand.command);
+    api.on("agent_end", (_event, hookContext) => {
+      if (hookContext.agentId && hookContext.sessionId) {
+        sessionCommand.discardAttachedSession({
+          agentId: hookContext.agentId,
+          sessionId: hookContext.sessionId,
+        });
+      }
+    });
     api.registerReload({ noopPrefixes: ["plugins.entries.acpx.config.nativeAgents"] });
     api.registerGatewayMethod(
       "acpx.agents.list",

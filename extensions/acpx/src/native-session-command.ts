@@ -42,6 +42,7 @@ export function createAcpxNativeSessionCommand(params: {
   agents: ReadonlyMap<string, AcpxSessionAgent>;
 }): {
   command: OpenClawPluginCommandDefinition;
+  discardAttachedSession: (chat: { agentId: string; sessionId: string }) => void;
   takeAttachedSession: (
     harnessId: string,
     chat: { agentId: string; sessionId: string },
@@ -166,6 +167,9 @@ export function createAcpxNativeSessionCommand(params: {
   }
 
   return {
+    discardAttachedSession(chat) {
+      attachments.delete(attachmentKey(chat.agentId, chat.sessionId));
+    },
     takeAttachedSession(harnessId, chat) {
       const key = attachmentKey(chat.agentId, chat.sessionId);
       const attachment = attachments.get(key);

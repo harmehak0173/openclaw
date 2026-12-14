@@ -45,7 +45,7 @@ async function setup(
   const api = {
     runtime: { agent: { resolveAgentWorkspaceDir: () => "/ws" } },
   } as unknown as OpenClawPluginApi;
-  const { command, takeAttachedSession } = createAcpxNativeSessionCommand({
+  const { command, takeAttachedSession, discardAttachedSession } = createAcpxNativeSessionCommand({
     api,
     agents: new Map([
       ["acp-antigravity", { label: "Google Antigravity", controls, containedTurns: true }],
@@ -68,7 +68,7 @@ async function setup(
       } as PluginCommandContext)
     ).text;
   const take = () => takeAttachedSession("acp-antigravity", { agentId, sessionId });
-  return { controls, piControls, run, take, takeAttachedSession };
+  return { controls, piControls, run, take, takeAttachedSession, discardAttachedSession };
 }
 
 describe("/acpx agent sessions", () => {
@@ -105,6 +105,13 @@ describe("/acpx agent sessions", () => {
     await run("resume team/s-2");
     expect(take()).toBe("team/s-2");
     expect(takeAttachedSession("acp-antigravity", { agentId, sessionId })).toBeUndefined();
+  });
+
+  it("drops a pending attach when the chat lifecycle discards it", async () => {
+    const { run, take, discardAttachedSession } = await setup();
+    await run("resume s-1");
+    discardAttachedSession({ agentId, sessionId });
+    expect(take()).toBeUndefined();
   });
 
   it("attaches the chat to a session for its next turn only", async () => {

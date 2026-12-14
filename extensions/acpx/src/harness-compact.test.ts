@@ -312,3 +312,28 @@ describe("Antigravity compaction session", () => {
     expect(sent.turn.handle.bridgeSession?.contained).toBe(variant ? true : undefined);
   });
 });
+
+describe("pending agent session attach", () => {
+  it.each([
+    ["committed", true],
+    ["rolled back", false],
+  ])("is discarded only when a context reset is %s", async (_label, committed) => {
+    const discardAttachedSession = vi.fn();
+    const harness = createAcpAgentHarness({
+      agent: "pi",
+      label: "Pi",
+      isEnabled: () => true,
+      shutdown: () => {},
+      api: createTestPluginApi({ id: "acpx", runtime: createPluginRuntimeMock() }),
+      getRuntime: async () => ({ ...makeRuntime(), findSession: async () => undefined }),
+      discardAttachedSession,
+    });
+    await harness.withSessionContextReset?.(
+      { agentId: "main", sessionId, sessionKey: "agent:main:main", assertCurrent: () => {} },
+      async (mutation) => (committed ? mutation.commit() : mutation.rollback()),
+    );
+    expect(discardAttachedSession).toHaveBeenCalledTimes(committed ? 1 : 0);
+    await harness.reset?.({ agentId: "main", sessionId, sessionKey: "agent:main:main" });
+    expect(discardAttachedSession).toHaveBeenLastCalledWith({ agentId: "main", sessionId });
+  });
+});
