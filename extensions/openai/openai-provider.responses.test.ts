@@ -215,7 +215,11 @@ describe("configured speed defaults", () => {
       });
       const before = params.length;
       const output = await stream(astra, { messages: [] }, { apiKey: "synthetic-test-key" });
-      expect((await output.result()).errorMessage).toContain("does not support Ultrafast");
+      expect(await output.result()).toMatchObject({
+        stopReason: "error",
+        errorCode: "openclaw_unsupported_service_tier",
+        errorMessage: "fast-only-model does not support Ultrafast. Choose a supported speed.",
+      });
       expect(params).toHaveLength(before);
     }
   });

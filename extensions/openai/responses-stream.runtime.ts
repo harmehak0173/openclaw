@@ -1,4 +1,8 @@
-import { streamSimple, type SimpleStreamOptions } from "openclaw/plugin-sdk/llm";
+import {
+  streamSimple,
+  UNSUPPORTED_SERVICE_TIER_ERROR_CODE,
+  type SimpleStreamOptions,
+} from "openclaw/plugin-sdk/llm";
 import type { ProviderWrapStreamFnContext } from "openclaw/plugin-sdk/plugin-entry";
 import { buildProviderStreamFamilyHooks } from "openclaw/plugin-sdk/provider-stream-family";
 import {
@@ -79,8 +83,11 @@ export function wrapOpenAIResponsesStream(ctx: ProviderWrapStreamFnContext) {
                   (tier === "ultrafast" || tier === "priority") &&
                   !tierPolicy.tiers.includes(tier)
                 ) {
-                  throw new Error(
-                    `${model.id} does not support ${tier === "ultrafast" ? "Ultrafast" : "Fast"}. Choose a supported speed.`,
+                  throw Object.assign(
+                    new Error(
+                      `${model.id} does not support ${tier === "ultrafast" ? "Ultrafast" : "Fast"}. Choose a supported speed.`,
+                    ),
+                    { code: Symbol.for(UNSUPPORTED_SERVICE_TIER_ERROR_CODE) },
                   );
                 }
                 return transformed;

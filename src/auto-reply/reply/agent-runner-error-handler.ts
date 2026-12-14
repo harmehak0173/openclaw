@@ -1,3 +1,4 @@
+import { UNSUPPORTED_SERVICE_TIER_ERROR_CODE } from "@openclaw/llm-core/types";
 import { projectChatErrorDetail } from "../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import { sleepWithAbort } from "../../../packages/retry/src/index.js";
 import { sanitizeForLog } from "../../../packages/terminal-core/src/ansi.js";
@@ -11,6 +12,7 @@ import type { EmbeddedAgentExecutionPhase } from "../../agents/embedded-agent-ru
 import { findCliTimeoutError, isFailoverError } from "../../agents/failover-error.js";
 import {
   CONTEXT_OVERFLOW_REPLY_CAUSE,
+  appendProviderFailureDetail,
   renderSpecificProviderAccessFailureCopy,
   SESSION_REPLAY_ADMISSION_CONFLICT_NOTICE,
 } from "../../agents/failover/assistant-request-failure-copy.js";
@@ -369,6 +371,13 @@ export async function handleAgentExecutionError(params: {
     attempts,
     config: params.runtimeConfig,
   });
+  const addProviderDetail = (text: string) =>
+    isNonDirectConversationContext(turn.sessionCtx)
+      ? text
+      : appendProviderFailureDetail(text, failoverFacts);
+  if (failoverFacts.code === UNSUPPORTED_SERVICE_TIER_ERROR_CODE && isFailoverError(err)) {
+    return settleFailure({ text: err.message, summaryAsTitle: true });
+  }
   const failoverReason = failoverFacts.reason;
   const isBilling = failureSummary?.kind === "billing";
   const isContextOverflow =
@@ -472,7 +481,7 @@ export async function handleAgentExecutionError(params: {
     ? renderSpecificProviderAccessFailureCopy(failoverFacts.specificProviderAccessFailure)
     : undefined;
   if (specificAccessCopy) {
-    return await settleFailure({ text: specificAccessCopy }, terminalMetadata);
+    return await settleFailure({ text: addProviderDetail(specificAccessCopy) }, terminalMetadata);
   }
   const failure =
     reply.isGenericRunnerFailure ||
@@ -488,5 +497,14 @@ export async function handleAgentExecutionError(params: {
           rateLimitResetAt:
             failoverReason === "rate_limit" ? failoverFacts.rateLimitResetAt : undefined,
         });
-  return await settleFailure(failure ? { ...reply, failure } : reply, terminalMetadata);
+  const text = addProviderDetail(reply.text);
+  return await settleFailure(
+    {
+      ...reply,
+      text,
+      ...(text !== reply.text ? { isGenericRunnerFailure: false } : {}),
+      ...(failure ? { failure } : {}),
+    },
+    terminalMetadata,
+  );
 }
