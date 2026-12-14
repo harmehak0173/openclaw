@@ -70,6 +70,7 @@ import {
   sendAcpCompact,
 } from "./harness-compact.js";
 import { readAcpSelectOption } from "./harness-config-option.js";
+import { harnessSessionKey } from "./harness-session-key.js";
 import { createAcpToolCallProjection } from "./harness-tool-calls.js";
 import {
   denyPermissionOnce,
@@ -492,6 +493,7 @@ export async function runAcpHarnessAttempt(params: {
   if (!agentId || !sessionKey) {
     throw new Error("ACP chat requires an owned OpenClaw session");
   }
+  const ownerAgentId: string = agentId;
   const startedAtMs = Date.now();
   const exec = input.execOverrides;
   const fullAccess =
@@ -807,13 +809,13 @@ export async function runAcpHarnessAttempt(params: {
     expected?: { mcpServers: McpServers | undefined; lastRequestId: string | undefined },
   ) {
     let mcpServers = expected?.mcpServers;
-    const harnessSessionKey = `agent:${agentId}:harness:${params.harnessId}:${input.sessionId}`;
+    const harnessKey = harnessSessionKey(ownerAgentId, params.harnessId, input.sessionId);
     const target = () => ({
       onPreflightRelease(release: () => Promise<void>) {
         releasePreflight = release;
       },
       agentId,
-      sessionKey: contained ? `${harnessSessionKey}:contained` : harnessSessionKey,
+      sessionKey: contained ? `${harnessKey}:contained` : harnessKey,
       agent: params.agent,
       agentCommand: contained?.command ?? params.command,
       mode: "persistent" as const,
@@ -985,6 +987,7 @@ export async function runAcpHarnessAttempt(params: {
     }
     assertActive();
     const { lastRequestId } = prepared;
+    const resumed = !lastRequestId && prepared.status.sessionOrigin === "resume";
     let previousIndex = -1;
     let interrupted = false;
     if (lastRequestId) {
@@ -1023,10 +1026,11 @@ export async function runAcpHarnessAttempt(params: {
     const bootstrapAppended =
       systemPromptAppend !== undefined &&
       !lastRequestId &&
+      !resumed &&
       (await runtime.advertisesSystemPromptAppend({ handle: prepared.handle }));
     assertActive();
     const bootstrap =
-      !lastRequestId && !bootstrapAppended
+      !lastRequestId && !resumed && !bootstrapAppended
         ? (sessionBootstrap ?? (await resolveBootstrap()))
         : undefined;
     const toolNames = loopback?.toolNames ?? [];
@@ -1103,18 +1107,23 @@ export async function runAcpHarnessAttempt(params: {
     const textAllowanceTokens =
       promptTokenRoom - estimateTextTokens(`${CONTEXT_HEADER}${PART_SEPARATOR}${fixedText}`);
     const previous = (
-      !lastRequestId && input.hostCapabilities.prepareBoundedSeed
-        ? !handoffRoute && (textAllowanceBytes <= 0 || textAllowanceTokens <= 0)
-          ? []
-          : await input.hostCapabilities.prepareBoundedSeed({ assertCurrent: assertActive, signal })
-        : buildReplayMessages(
-            entries,
-            previousIndex,
-            admission?.entryId,
-            lastRequestId && interrupted
-              ? collectSteersReceivedByRequest(entries, previousIndex, lastRequestId)
-              : undefined,
-          )
+      resumed
+        ? []
+        : !lastRequestId && input.hostCapabilities.prepareBoundedSeed
+          ? !handoffRoute && (textAllowanceBytes <= 0 || textAllowanceTokens <= 0)
+            ? []
+            : await input.hostCapabilities.prepareBoundedSeed({
+                assertCurrent: assertActive,
+                signal,
+              })
+          : buildReplayMessages(
+              entries,
+              previousIndex,
+              admission?.entryId,
+              lastRequestId && interrupted
+                ? collectSteersReceivedByRequest(entries, previousIndex, lastRequestId)
+                : undefined,
+            )
     ).filter(
       (message) =>
         !admission?.idempotencyKey ||
