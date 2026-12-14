@@ -1257,6 +1257,43 @@ describe("scheduleRestartSentinelWake", () => {
     },
   );
 
+  function prepareConfigNotice(kind: "config-patch" | "config-apply", sessionKey?: string) {
+    const to = "fixture-owner";
+    setNoticeOwner(to);
+    mocks.resolveOutboundTarget.mockReturnValue({ ok: true, to });
+    mocks.deliveryContextFromSession.mockReturnValue({ channel: "telegram", to });
+    mocks.readRestartSentinel.mockResolvedValue(
+      sentinelFixture({ kind, status: "ok", ts: 123, sessionKey, message: "Updated a setting" }),
+    );
+  }
+
+  it.each(["config-patch", "config-apply"] as const)(
+    "consumes a %s note without a target instead of notifying the main session",
+    async (kind) => {
+      prepareConfigNotice(kind);
+      await wakeRestartSentinel();
+
+      expect(mocks.enqueueDeliveryOnce).not.toHaveBeenCalled();
+      expect(mocks.appendAssistantMessageToSessionTranscript).not.toHaveBeenCalled();
+      expect(mocks.resolveSystemMainSessionTarget).not.toHaveBeenCalled();
+      expect(mocks.clearSentinel).toHaveBeenCalledWith(123, queueContext.environment);
+    },
+  );
+
+  it("delivers a config note to the requested session", async () => {
+    const sessionKey = "agent:main:requested";
+    prepareConfigNotice("config-patch", sessionKey);
+    await wakeRestartSentinel();
+
+    expect(mocks.deliverOutboundPayloads).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        to: "fixture-owner",
+        session: expect.objectContaining({ key: sessionKey }),
+      }),
+    );
+    expect(mocks.resolveSystemMainSessionTarget).not.toHaveBeenCalled();
+  });
+
   it("preserves an explicit targetless CLI note", async () => {
     const sessionKey = "agent:ops:main";
     const entry = { sessionId: "system-note", updatedAt: 1 };

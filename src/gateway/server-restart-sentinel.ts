@@ -248,12 +248,12 @@ async function loadRestartSentinelStartupTask(params: {
         payload.kind === "update" &&
         updateRun?.trigger === "cli" &&
         !updateRun.origin.sessionKey &&
-        !updateRun.origin.deliveryContext;
+        !updateRun.origin.deliveryContext &&
+        (typeof payload.message !== "string" || payload.message.trim().length === 0);
       const controlPlaneOnlyAcknowledgement =
         (payload.kind === "config-patch" ||
           payload.kind === "config-apply" ||
           targetlessCliOutcome) &&
-        (typeof payload.message !== "string" || payload.message.trim().length === 0) &&
         !payload.deliveryContext &&
         payload.threadId == null;
       if (controlPlaneOnlyAcknowledgement) {
