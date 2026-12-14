@@ -23,6 +23,7 @@ export type AcpxSessionAgent = {
   label: string;
   controls: ReturnType<typeof createAcpNativeSessionControls>;
   containedTurns: boolean;
+  isEnabled: () => boolean;
 };
 
 const attachmentKey = (agentId: string, sessionId: string) => `${agentId}\0${sessionId}`;
@@ -71,6 +72,12 @@ export function createAcpxNativeSessionCommand(params: {
         ok: false,
         message:
           "This chat does not use an installed ACP agent. Choose an acp-… model for it first.",
+      } as const;
+    }
+    if (!agent.isEnabled()) {
+      return {
+        ok: false,
+        message: `${agent.label} is disabled. Enable it in Models settings to use /${COMMAND}.`,
       } as const;
     }
     const workspaceDir =
@@ -181,13 +188,8 @@ export function createAcpxNativeSessionCommand(params: {
       description: "List and resume the current ACP agent's own sessions",
       acceptsArgs: true,
       requireAuth: true,
+      requiredScopes: ["operator.admin"],
       handler: async (ctx) => {
-        if (
-          ctx.senderIsOwner !== true &&
-          ctx.gatewayClientScopes?.includes("operator.admin") !== true
-        ) {
-          return { text: "Only an owner or operator.admin can list or resume ACP agent sessions." };
-        }
         const [subcommand = "", ...args] = (ctx.args ?? "").trim().split(/\s+/).filter(Boolean);
         try {
           if (subcommand === "threads") {
@@ -199,7 +201,7 @@ export function createAcpxNativeSessionCommand(params: {
           return { text: USAGE };
         } catch (error) {
           return {
-            text: `/${COMMAND} ${subcommand} failed: ${escapeText(error instanceof Error ? error.message : String(error))}`,
+            text: `/${COMMAND} ${subcommand} failed: ${escapeText(error instanceof Error ? error.message : String(error))}\nCheck that the agent is installed and signed in, then run the command again.`,
           };
         }
       },

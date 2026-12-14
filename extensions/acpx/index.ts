@@ -252,16 +252,18 @@ const plugin = {
         throw new Error(`Unknown ACP harness: ${agentId}`);
       }
       const runtimeId = `acp-${agentId}`;
+      const isEnabled = () => isAcpxNativeAgentEnabled(currentConfig()?.nativeAgents, agentId);
       sessionAgents.set(runtimeId, {
         label: agent.name,
         controls: createAcpNativeSessionControls({ agent: agentId, label: agent.name, api }),
         containedTurns: agentId === "antigravity",
+        isEnabled,
       });
       api.registerAgentHarness(
         createAcpAgentHarness({
           agent: agentId,
           label: agent.name,
-          isEnabled: () => isAcpxNativeAgentEnabled(currentConfig()?.nativeAgents, agentId),
+          isEnabled,
           api,
           getRuntime: service.getRuntime,
           shutdown: () => stopPromise ?? (ctx ? service.stop?.(ctx) : undefined),
