@@ -239,7 +239,10 @@ suite.define(() => {
         );
         const description = failure.locator(".chat-run-failure__description");
         expect(await description.isVisible()).toBe(true);
-        expect(await description.textContent()).toBe("Check or replace the key OpenClaw uses.");
+        expect(await description.textContent()).toContain(
+          "Check or replace the key OpenClaw uses.",
+        );
+        expect(await description.textContent()).toContain("Incorrect API key provided");
         expect(await failure.textContent()).not.toContain("openclaw configure");
         expect(await failure.getByRole("button", { name: "Try again", exact: true }).count()).toBe(
           0,
@@ -252,7 +255,7 @@ suite.define(() => {
         expect(await stored.locator(".chat-run-failure__title").textContent()).toBe(
           "API key rejected",
         );
-        expect(await stored.locator(".chat-run-failure__description").textContent()).toBe(
+        expect(await stored.locator(".chat-run-failure__description").textContent()).toContain(
           "Check or replace the key OpenClaw uses.",
         );
         expect(await stored.textContent()).not.toContain("openclaw configure");
@@ -333,7 +336,7 @@ suite.define(() => {
         expect(await notice.locator(".chat-run-failure__title").textContent()).toBe(
           "Model unavailable",
         );
-        expect(await notice.locator(".chat-run-failure__description").textContent()).toBe(
+        expect(await notice.locator(".chat-run-failure__description").textContent()).toContain(
           "The model provider cannot serve the selected model right now.",
         );
         expect(await notice.locator(".chat-run-failure__action").allTextContents()).toEqual([
@@ -373,7 +376,7 @@ suite.define(() => {
           const description = page.locator(".chat-run-failure__description");
           await expect
             .poll(() => description.textContent(), { timeout: 60_000 })
-            .toBe("Workstation is limiting requests to Fixture model.");
+            .toContain("Workstation is limiting requests to Fixture model.");
         },
       );
     } finally {
@@ -449,7 +452,8 @@ suite.define(() => {
           expect(observations[0]).toHaveProperty("providerRuntimeFailureKind");
           expect((observations[0] as { failoverReason?: string }).failoverReason).toBe(reason);
           await expect.poll(() => failure.textContent(), { message: name }).toContain(expected);
-          expect(await failure.textContent()).not.toContain("fixture-marker");
+          expect(await failure.textContent()).toContain("fixture-marker");
+          expect(await failure.textContent()).toContain("failure-variants/current");
         },
       );
     } finally {
@@ -535,7 +539,7 @@ suite.define(() => {
           expect(await title.textContent()).toBe("Rate limit reached");
           await expect
             .poll(() => description.textContent())
-            .toMatch(/is limiting requests to Fixture model\.$/u);
+            .toMatch(/is limiting requests to Fixture model\./u);
           expect(await actions.allTextContents()).toEqual(["Choose another model"]);
           expect(upstreamRequests).toBeGreaterThan(0);
           const requestsAfterFailure = upstreamRequests;
@@ -547,7 +551,7 @@ suite.define(() => {
           expect(await title.textContent()).toBe("Rate limit reached");
           await expect
             .poll(() => description.textContent())
-            .toMatch(/is limiting requests to Fixture model\.$/u);
+            .toMatch(/is limiting requests to Fixture model\./u);
           expect(await actions.allTextContents()).toEqual(["Choose another model"]);
           const { messages } = JSON.parse(
             await callGateway(instance, "chat.history", { sessionKey }),

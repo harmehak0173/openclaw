@@ -664,7 +664,8 @@ describe("stored session model selections in scheduled session turns", () => {
       });
       expect(requests).toEqual(["pinned/model-x"]);
       expect(result?.status).toBe("error");
-      expect(result?.error).toContain("Couldn't sign in to the AI service");
+      expect(result?.error).toContain("The model provider rejected your API key.");
+      expect(result?.error).not.toContain("Provider detail:");
     },
   );
 
@@ -758,7 +759,8 @@ describe("stored session model selections in scheduled session turns", () => {
         });
         expect(requests).toEqual(["primary/model-a", "pinned/model-x"]);
         expect(result?.status).toBe("error");
-        expect(result?.error).toContain("Couldn't sign in to the AI service");
+        expect(result?.error).toContain("The model provider rejected your API key.");
+        expect(result?.error).not.toContain("Provider detail:");
       },
     );
   });
