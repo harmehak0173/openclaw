@@ -53,7 +53,7 @@ export function createAcpxNativeSessionCommand(params: {
   async function resolveChat(ctx: PluginCommandContext) {
     const agentId = ctx.agentId;
     if (!agentId || !ctx.sessionKey || !ctx.sessionId) {
-      return { error: "This command needs an OpenClaw chat session." } as const;
+      return { ok: false, message: "This command needs an OpenClaw chat session." } as const;
     }
     const entry = await getSessionEntryAsync({
       agentId,
@@ -66,19 +66,21 @@ export function createAcpxNativeSessionCommand(params: {
     const agent = harnessId ? params.agents.get(harnessId) : undefined;
     if (!harnessId || !agent) {
       return {
-        error: `This chat does not use an installed ACP agent. Choose an acp-… model for it first.`,
+        ok: false,
+        message:
+          "This chat does not use an installed ACP agent. Choose an acp-… model for it first.",
       } as const;
     }
     const workspaceDir =
       entry?.spawnedCwd?.trim() ||
       params.api.runtime.agent.resolveAgentWorkspaceDir(ctx.config, agentId);
-    return { agentId, sessionId: ctx.sessionId, harnessId, agent, workspaceDir } as const;
+    return { ok: true, agentId, sessionId: ctx.sessionId, harnessId, agent, workspaceDir } as const;
   }
 
   async function listSessions(ctx: PluginCommandContext, filter: string): Promise<string> {
     const chat = await resolveChat(ctx);
-    if ("error" in chat) {
-      return chat.error;
+    if (!chat.ok) {
+      return chat.message;
     }
     const { agent } = chat;
     let page;
@@ -132,8 +134,8 @@ export function createAcpxNativeSessionCommand(params: {
       return USAGE;
     }
     const chat = await resolveChat(ctx);
-    if ("error" in chat) {
-      return chat.error;
+    if (!chat.ok) {
+      return chat.message;
     }
     const { agent } = chat;
     let sessionId = requested;
