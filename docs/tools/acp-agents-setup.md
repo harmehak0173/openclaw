@@ -268,7 +268,8 @@ or an `operator.admin` connection:
 Listing and forking use the agent's `session/list` and `session/fork` support;
 an agent that does not advertise one replies that it does not support it.
 Attaching uses `session/resume` or `session/load`. A Gateway restart before the
-next message cancels a pending attach; run `/acpx resume` again. `/new` and
+next message cancels a pending attach; run `/acpx resume` again. A new `/acpx resume`
+replaces a pending attach, and a turn on a different agent drops it. `/new` and
 `/reset` start a fresh agent session as usual.
 
 When a chat's tool access is restricted, OpenClaw runs Antigravity in a private

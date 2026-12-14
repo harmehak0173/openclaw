@@ -17,12 +17,17 @@ afterEach(async () => {
   await state.cleanup();
 });
 
-async function setup(harnessId: string | undefined = "acp-antigravity", config = {}) {
+async function setup(
+  entryFields: Record<string, unknown> = { agentHarnessId: "acp-antigravity" },
+  config: Record<string, unknown> = {
+    agents: { defaults: { model: { primary: "acp-antigravity/test-model" } } },
+  },
+) {
   await upsertSessionEntry({
     agentId,
     sessionKey,
     storePath: resolveStorePath(undefined, { agentId }),
-    entry: { sessionId, updatedAt: 1, ...(harnessId ? { agentHarnessId: harnessId } : {}) },
+    entry: { sessionId, updatedAt: 1, ...entryFields },
   });
   const controls = {
     list: vi.fn(async () => ({
@@ -33,6 +38,10 @@ async function setup(harnessId: string | undefined = "acp-antigravity", config =
     })),
     fork: vi.fn(async () => ({ sessionId: "s-1-fork" })),
   };
+  const piControls = {
+    list: vi.fn(async () => ({ sessions: [{ sessionId: "pi-1", cwd: "/ws" }] })),
+    fork: vi.fn(async () => ({ sessionId: "pi-1-fork" })),
+  };
   const api = {
     runtime: { agent: { resolveAgentWorkspaceDir: () => "/ws" } },
   } as unknown as OpenClawPluginApi;
@@ -40,6 +49,7 @@ async function setup(harnessId: string | undefined = "acp-antigravity", config =
     api,
     agents: new Map([
       ["acp-antigravity", { label: "Google Antigravity", controls, containedTurns: true }],
+      ["acp-pi", { label: "Pi", controls: piControls, containedTurns: false }],
     ]),
   });
   const run = async (args: string, overrides: Partial<PluginCommandContext> = {}) =>
@@ -58,7 +68,7 @@ async function setup(harnessId: string | undefined = "acp-antigravity", config =
       } as PluginCommandContext)
     ).text;
   const take = () => takeAttachedSession("acp-antigravity", { agentId, sessionId });
-  return { controls, run, take, takeAttachedSession };
+  return { controls, piControls, run, take, takeAttachedSession };
 }
 
 describe("/acpx agent sessions", () => {
@@ -72,12 +82,29 @@ describe("/acpx agent sessions", () => {
     expect(text).toContain("Restricted turns run Google Antigravity in a private session store");
   });
 
-  it("uses the chat's configured ACP model before its first turn", async () => {
-    const { controls, run } = await setup(undefined, {
-      agents: { defaults: { model: { primary: "acp-antigravity/test-model" } } },
+  it("uses the chat's current ACP model, not a harness from an earlier turn", async () => {
+    const fresh = await setup({}, { agents: { defaults: { model: { primary: "acp-pi/m" } } } });
+    expect(await fresh.run("threads")).toContain("Pi sessions:");
+    expect(fresh.controls.list).not.toHaveBeenCalled();
+    const switched = await setup({
+      agentHarnessId: "acp-antigravity",
+      providerOverride: "acp-pi",
+      modelOverride: "m",
     });
-    expect(await run("threads")).toContain("Google Antigravity sessions:");
-    expect(controls.list).toHaveBeenCalledOnce();
+    expect(await switched.run("threads")).toContain("Pi sessions:");
+    const locked = await setup(
+      { agentHarnessId: "acp-antigravity", modelSelectionLocked: true },
+      { agents: { defaults: { model: { primary: "acp-pi/m" } } } },
+    );
+    expect(await locked.run("threads")).toContain("Google Antigravity sessions:");
+  });
+
+  it("keeps only the latest attach for a chat", async () => {
+    const { run, take, takeAttachedSession } = await setup();
+    await run("resume s-1");
+    await run("resume team/s-2");
+    expect(take()).toBe("team/s-2");
+    expect(takeAttachedSession("acp-antigravity", { agentId, sessionId })).toBeUndefined();
   });
 
   it("attaches the chat to a session for its next turn only", async () => {
@@ -85,7 +112,9 @@ describe("/acpx agent sessions", () => {
     expect(await run("resume s-2")).toBe(
       "Attached this OpenClaw session to Google Antigravity session s-2. Your next message continues it.",
     );
-    expect(takeAttachedSession("acp-other", { agentId, sessionId })).toBeUndefined();
+    expect(takeAttachedSession("acp-pi", { agentId, sessionId })).toBeUndefined();
+    expect(take()).toBeUndefined();
+    await run("resume s-2");
     expect(take()).toBe("s-2");
     expect(take()).toBeUndefined();
   });
@@ -120,7 +149,7 @@ describe("/acpx agent sessions", () => {
       "Only an owner or operator.admin",
     );
     expect(owner.take()).toBeUndefined();
-    const other = await setup("codex");
+    const other = await setup({ agentHarnessId: "codex" }, {});
     expect(await other.run("threads")).toContain("does not use an installed ACP agent");
     expect(other.controls.list).not.toHaveBeenCalled();
   });

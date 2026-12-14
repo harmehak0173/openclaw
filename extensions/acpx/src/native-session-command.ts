@@ -25,8 +25,7 @@ export type AcpxSessionAgent = {
   containedTurns: boolean;
 };
 
-const attachmentKey = (harnessId: string, agentId: string, sessionId: string) =>
-  `${harnessId}\0${agentId}\0${sessionId}`;
+const attachmentKey = (agentId: string, sessionId: string) => `${agentId}\0${sessionId}`;
 
 function escapeText(value: string): string {
   return escapeChatDisplayText(sanitizeChatDisplayText(value).trim() || "<unknown>");
@@ -48,7 +47,7 @@ export function createAcpxNativeSessionCommand(params: {
     chat: { agentId: string; sessionId: string },
   ) => string | undefined;
 } {
-  const attachments = new Map<string, string>();
+  const attachments = new Map<string, { harnessId: string; sessionId: string }>();
 
   async function resolveChat(ctx: PluginCommandContext) {
     const agentId = ctx.agentId;
@@ -62,7 +61,9 @@ export function createAcpxNativeSessionCommand(params: {
       hydrateSkillPromptRefs: false,
     });
     const harnessId =
-      entry?.agentHarnessId || resolveSessionModelRef(ctx.config, entry, agentId)?.provider;
+      entry?.modelSelectionLocked && entry.agentHarnessId
+        ? entry.agentHarnessId
+        : resolveSessionModelRef(ctx.config, entry, agentId)?.provider;
     const agent = harnessId ? params.agents.get(harnessId) : undefined;
     if (!harnessId || !agent) {
       return {
@@ -130,7 +131,7 @@ export function createAcpxNativeSessionCommand(params: {
     const fork = args.includes("--fork");
     const ids = args.filter((arg) => arg !== "--fork");
     const [requested] = ids;
-    if (ids.length !== 1 || !requested || !SAFE_SESSION_ID.test(requested)) {
+    if (ids.length !== 1 || !requested) {
       return USAGE;
     }
     const chat = await resolveChat(ctx);
@@ -154,7 +155,10 @@ export function createAcpxNativeSessionCommand(params: {
       }
     }
     ctx.assertOwnerCurrent?.();
-    attachments.set(attachmentKey(chat.harnessId, chat.agentId, chat.sessionId), sessionId);
+    attachments.set(attachmentKey(chat.agentId, chat.sessionId), {
+      harnessId: chat.harnessId,
+      sessionId,
+    });
     const attached = fork
       ? `Forked ${agent.label} session ${escapeText(requested)} into ${escapeText(sessionId)} and attached this OpenClaw session to the fork. The original session is unchanged.`
       : `Attached this OpenClaw session to ${agent.label} session ${escapeText(sessionId)}.`;
@@ -163,10 +167,10 @@ export function createAcpxNativeSessionCommand(params: {
 
   return {
     takeAttachedSession(harnessId, chat) {
-      const key = attachmentKey(harnessId, chat.agentId, chat.sessionId);
-      const sessionId = attachments.get(key);
+      const key = attachmentKey(chat.agentId, chat.sessionId);
+      const attachment = attachments.get(key);
       attachments.delete(key);
-      return sessionId;
+      return attachment?.harnessId === harnessId ? attachment.sessionId : undefined;
     },
     command: {
       name: COMMAND,
