@@ -274,12 +274,12 @@ const plugin = {
       return { id: agentId, name: agent.name, runtimeId };
     });
     api.registerCommand(sessionCommand.command);
-    api.on("agent_end", (_event, hookContext) => {
+    api.on("agent_end", (event, hookContext) => {
       if (hookContext.agentId && hookContext.sessionId) {
-        sessionCommand.discardAttachedSession({
-          agentId: hookContext.agentId,
-          sessionId: hookContext.sessionId,
-        });
+        sessionCommand.discardAttachedSession(
+          { agentId: hookContext.agentId, sessionId: hookContext.sessionId },
+          event.durationMs === undefined ? undefined : Date.now() - event.durationMs,
+        );
       }
     });
     api.registerReload({ noopPrefixes: ["plugins.entries.acpx.config.nativeAgents"] });

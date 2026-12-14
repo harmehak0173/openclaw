@@ -43,13 +43,19 @@ export function createAcpxNativeSessionCommand(params: {
   agents: ReadonlyMap<string, AcpxSessionAgent>;
 }): {
   command: OpenClawPluginCommandDefinition;
-  discardAttachedSession: (chat: { agentId: string; sessionId: string }) => void;
+  discardAttachedSession: (
+    chat: { agentId: string; sessionId: string },
+    turnStartedAtMs?: number,
+  ) => void;
   takeAttachedSession: (
     harnessId: string,
     chat: { agentId: string; sessionId: string },
   ) => string | undefined;
 } {
-  const attachments = new Map<string, { harnessId: string; sessionId: string }>();
+  const attachments = new Map<
+    string,
+    { harnessId: string; sessionId: string; createdAtMs: number }
+  >();
 
   async function resolveChat(ctx: PluginCommandContext) {
     const agentId = ctx.agentId;
@@ -166,6 +172,7 @@ export function createAcpxNativeSessionCommand(params: {
     attachments.set(attachmentKey(chat.agentId, chat.sessionId), {
       harnessId: chat.harnessId,
       sessionId,
+      createdAtMs: Date.now(),
     });
     const attached = fork
       ? `Forked ${agent.label} session ${escapeText(requested)} into ${escapeText(sessionId)} and attached this OpenClaw session to the fork. The original session is unchanged.`
@@ -174,8 +181,14 @@ export function createAcpxNativeSessionCommand(params: {
   }
 
   return {
-    discardAttachedSession(chat) {
-      attachments.delete(attachmentKey(chat.agentId, chat.sessionId));
+    discardAttachedSession(chat, turnStartedAtMs) {
+      const key = attachmentKey(chat.agentId, chat.sessionId);
+      if (
+        turnStartedAtMs === undefined ||
+        (attachments.get(key)?.createdAtMs ?? 0) < turnStartedAtMs
+      ) {
+        attachments.delete(key);
+      }
     },
     takeAttachedSession(harnessId, chat) {
       const key = attachmentKey(chat.agentId, chat.sessionId);

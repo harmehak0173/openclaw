@@ -135,6 +135,17 @@ describe("/acpx agent sessions", () => {
     expect(take()).toBeUndefined();
   });
 
+  it("keeps an attach chosen while an earlier turn was still running", async () => {
+    const { run, take, discardAttachedSession } = await setup();
+    const turnStartedAtMs = Date.now() - 1;
+    await run("resume s-1");
+    discardAttachedSession({ agentId, sessionId }, turnStartedAtMs);
+    expect(take()).toBe("s-1");
+    await run("resume s-2");
+    discardAttachedSession({ agentId, sessionId }, Date.now() + 1);
+    expect(take()).toBeUndefined();
+  });
+
   it("attaches the chat to a session for its next turn only", async () => {
     const { run, take, takeAttachedSession } = await setup();
     expect(await run("resume s-2")).toBe(
