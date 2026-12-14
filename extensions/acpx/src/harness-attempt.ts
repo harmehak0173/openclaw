@@ -166,6 +166,7 @@ export async function runAcpHarnessAttempt(params: {
   label: string;
   command: string[];
   generationSignal: AbortSignal;
+  resumeSessionId?: string;
   containment?: {
     stateDir: string;
     agentProcessEnvAllow?: readonly string[];
@@ -481,6 +482,7 @@ export async function runAcpHarnessAttempt(params: {
         ...(mcpServers && { mcpServers }),
       },
       cwd: contained?.cwd ?? input.cwd ?? input.workspaceDir,
+      ...(params.resumeSessionId ? { resumeSessionId: params.resumeSessionId } : {}),
     });
     let handle = await runtime.ensureSession(target());
     assertActive();
@@ -604,6 +606,10 @@ export async function runAcpHarnessAttempt(params: {
         Boolean(input.pluginHarnessToolPolicySafeDeniedTools?.length))
         ? await prepareAgyContainedLaunch({ ...params.containment, command: params.command })
         : undefined;
+    if (contained && params.resumeSessionId) {
+      const message = `${params.label} runs this restricted turn in a private session store, so it cannot continue attached session ${params.resumeSessionId}. Attach it again from a chat with full tool access.`;
+      throw new AgentHarnessPreflightError(message, { userMessage: message });
+    }
     assertActive();
     const prepared = await retryStaleHandle(prepareSession, contained, async () => {
       mcpServers = undefined;
@@ -651,16 +657,18 @@ export async function runAcpHarnessAttempt(params: {
     // Correlate its admitted user without replaying that possibly cancelled request.
     const previousIndex = previousAssistantIndex >= 0 ? previousAssistantIndex : previousUserIndex;
     const previous = (
-      !lastRequestId && input.hostCapabilities.prepareBoundedSeed
-        ? await input.hostCapabilities.prepareBoundedSeed({ assertCurrent: assertActive, signal })
-        : buildReplayMessages(
-            entries,
-            previousIndex,
-            admission?.entryId,
-            lastRequestId && previousAssistantIndex < 0
-              ? collectSteersReceivedByRequest(entries, previousUserIndex, lastRequestId)
-              : undefined,
-          )
+      params.resumeSessionId
+        ? []
+        : !lastRequestId && input.hostCapabilities.prepareBoundedSeed
+          ? await input.hostCapabilities.prepareBoundedSeed({ assertCurrent: assertActive, signal })
+          : buildReplayMessages(
+              entries,
+              previousIndex,
+              admission?.entryId,
+              lastRequestId && previousAssistantIndex < 0
+                ? collectSteersReceivedByRequest(entries, previousUserIndex, lastRequestId)
+                : undefined,
+            )
     ).filter(
       (message) =>
         !admission?.idempotencyKey ||

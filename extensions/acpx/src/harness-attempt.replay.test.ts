@@ -14,6 +14,11 @@ vi.mock("openclaw/plugin-sdk/acp-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("openclaw/plugin-sdk/acp-runtime")>()),
   consumeAcpTurnStream: streamMock.consume,
 }));
+const containmentMock = vi.hoisted(() => ({ prepare: vi.fn() }));
+vi.mock("./agy-contained.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./agy-contained.js")>()),
+  prepareAgyContainedLaunch: containmentMock.prepare,
+}));
 const transcriptMock = vi.hoisted(() => ({ appendStrict: vi.fn() }));
 vi.mock("openclaw/plugin-sdk/session-transcript-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("openclaw/plugin-sdk/session-transcript-runtime")>()),
@@ -91,7 +96,10 @@ function messageFor(
 }
 
 let sessionCount = 0;
-async function resumeAfterInterruptedRequest(steps: Step[]) {
+async function resumeAfterInterruptedRequest(
+  steps: Step[],
+  attach?: { resumeSessionId: string; contained?: boolean },
+) {
   const agentId = "agent-1";
   sessionCount += 1;
   const sessionId = `replay-${sessionCount}`;
@@ -143,7 +151,7 @@ async function resumeAfterInterruptedRequest(steps: Step[]) {
     getCapabilities: vi.fn(async () => ({ controls: [], steer: true })),
     getStatus: vi.fn(async () => ({
       models: { currentModelId: "test-model" },
-      lastRequestId: request,
+      lastRequestId: attach ? null : request,
     })),
     setModel: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
@@ -182,6 +190,7 @@ async function resumeAfterInterruptedRequest(steps: Step[]) {
       markSentToProvider: vi.fn(),
     },
     workspaceDir: state.workspaceDir,
+    ...(attach?.contained ? { pluginHarnessToolPolicyRestricted: true } : {}),
   } as unknown as AgentHarnessAttemptParamsV2;
   await runInHarnessToolAuthorityForTest(attempt, "acpx", async (prepared) =>
     runAcpHarnessAttempt({
@@ -192,10 +201,14 @@ async function resumeAfterInterruptedRequest(steps: Step[]) {
       label: "Fixture ACP",
       command: ["fixture"],
       generationSignal: new AbortController().signal,
+      ...(attach ? { resumeSessionId: attach.resumeSessionId } : {}),
+      ...(attach?.contained ? { containment: { stateDir: state.stateDir } } : {}),
     }),
   );
   const text: string = streamMock.consume.mock.calls.at(-1)?.[0]?.turn?.text ?? "";
-  return (marker: string) => text.split(marker).length - 1;
+  return Object.assign((marker: string) => text.split(marker).length - 1, {
+    ensureSession: runtime.ensureSession,
+  });
 }
 
 it("does not resend steers the interrupted request received", async () => {
@@ -258,4 +271,35 @@ it("replays steers another turn or agent received", async () => {
   expect(count("OTHER-TURN")).toBe(1);
   expect(count("STEER-OTHER")).toBe(1);
   expect(count("CURRENT")).toBe(1);
+});
+
+it("continues an attached agent session without replaying earlier chat history", async () => {
+  const count = await resumeAfterInterruptedRequest(
+    [
+      input("original", "ORIGINAL earlier chat message", "run-0"),
+      reply("answer", "ANSWER earlier reply", () => "run-0:other:assistant"),
+      input("current", "CURRENT question", "run-current"),
+    ],
+    { resumeSessionId: "native-attached" },
+  );
+  expect(count.ensureSession).toHaveBeenCalledWith(
+    expect.objectContaining({ resumeSessionId: "native-attached" }),
+  );
+  expect(count("ORIGINAL")).toBe(0);
+  expect(count("ANSWER")).toBe(0);
+  expect(count("CURRENT")).toBe(1);
+});
+
+it("refuses to continue an attached session in a contained turn", async () => {
+  containmentMock.prepare.mockResolvedValue({
+    command: ["fixture", "--gemini-dir", "/private"],
+    cwd: state.workspaceDir,
+    geminiDir: "/private",
+  });
+  await expect(
+    resumeAfterInterruptedRequest([input("current", "CURRENT question", "run-current")], {
+      resumeSessionId: "native-attached",
+      contained: true,
+    }),
+  ).rejects.toThrow("cannot continue attached session native-attached");
 });
